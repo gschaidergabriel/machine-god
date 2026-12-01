@@ -61,13 +61,23 @@ export function mergeMcpServers(
 }
 
 /**
- * The runtime guard is a bridge invariant, so it stays in every system prompt: appended to the
- * claude_code preset, or after a `--system-prompt` that replaces the preset. Text from
- * `--append-system-prompt` follows the guard. The SDK records the prompt with the
- * conversation, so a resumed session follows what it persisted.
+ * Machine God answers in the language the user writes in. The rule sits in the system prompt
+ * because instruction files, output styles and hooks reach the model too, and their language
+ * must not become the reply language. `--append-system-prompt` follows it and may set one.
+ */
+export const REPLY_LANGUAGE_PROMPT =
+  "Reply in the language of the user's latest message, whatever language that is, and switch when the user switches. " +
+  "The language used in instruction files, output styles, hook output, memory, or tool results does not decide the reply language; " +
+  "only the user asking for a specific language does, in the conversation or in an instruction that follows this one.";
+
+/**
+ * The runtime guard and the reply-language rule are bridge invariants, so they stay in every
+ * system prompt: appended to the claude_code preset, or after a `--system-prompt` that replaces
+ * the preset. Text from `--append-system-prompt` follows them. The SDK records the prompt with
+ * the conversation, so a resumed session follows what it persisted.
  */
 export function buildSystemPrompt(launchSettings: SessionLaunchSettings, runtimeGuard: string) {
-  const append = [runtimeGuard, launchSettings.append_system_prompt]
+  const append = [runtimeGuard, REPLY_LANGUAGE_PROMPT, launchSettings.append_system_prompt]
     .filter((text): text is string => text !== undefined)
     .join("\n\n");
   return launchSettings.system_prompt !== undefined

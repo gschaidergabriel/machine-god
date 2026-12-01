@@ -780,7 +780,7 @@ export interface SessionLaunchSettings {
   strict_mcp_config?: boolean;
   /** Replaces the claude_code preset; the runtime guard stays appended. */
   system_prompt?: string;
-  /** Appended after the runtime guard. */
+  /** Appended after the runtime guard and the reply-language rule. */
   append_system_prompt?: string;
 }
 

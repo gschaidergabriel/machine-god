@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseCommandEnvelope } from "./commands.js";
 import {
+  REPLY_LANGUAGE_PROMPT,
   buildFlagSettings,
   buildSystemPrompt,
   fileCheckpointingEnabled,
@@ -109,27 +110,28 @@ test("MCP merge preserves exact last-writer payloads and literal keys without in
   assert.equal(JSON.stringify([first, second]), before);
 });
 
-test("the system prompt keeps the runtime guard whichever flags are given", () => {
+test("the system prompt keeps the runtime guard and the reply-language rule whichever flags are given", () => {
+  const invariants = `${GUARD}\n\n${REPLY_LANGUAGE_PROMPT}`;
   assert.deepEqual(buildSystemPrompt({}, GUARD), {
     type: "preset",
     preset: "claude_code",
-    append: GUARD,
+    append: invariants,
     snapshot: true,
   });
   assert.deepEqual(buildSystemPrompt({ append_system_prompt: "Answer in German." }, GUARD), {
     type: "preset",
     preset: "claude_code",
-    append: `${GUARD}\n\nAnswer in German.`,
+    append: `${invariants}\n\nAnswer in German.`,
     snapshot: true,
   });
   assert.deepEqual(buildSystemPrompt({ system_prompt: "You are a release bot." }, GUARD), {
     type: "custom",
-    prompt: ["You are a release bot.", GUARD],
+    prompt: ["You are a release bot.", invariants],
     snapshot: true,
   });
   assert.deepEqual(
     buildSystemPrompt({ system_prompt: "You are a release bot.", append_system_prompt: "End with DONE." }, GUARD),
-    { type: "custom", prompt: ["You are a release bot.", `${GUARD}\n\nEnd with DONE.`], snapshot: true },
+    { type: "custom", prompt: ["You are a release bot.", `${invariants}\n\nEnd with DONE.`], snapshot: true },
   );
 });
 
