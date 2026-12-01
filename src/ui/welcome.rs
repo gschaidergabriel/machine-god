@@ -6,6 +6,7 @@ use crate::app::{
 use crate::ui::host_tips::HOST_TIPS;
 use crate::ui::machine_god_art;
 use crate::ui::theme;
+use crate::ui::welcome_cards;
 use crate::ui::wrap::{
     StyledChunk, display_width, join_column_lines, wrap_styled_chunks,
     wrap_styled_chunks_with_hanging_prefix,
@@ -136,10 +137,14 @@ fn banner_step(app: &App, width: u16, now: Instant) -> Option<usize> {
     let frames = banner.frame_count().max(1);
     let Some(connected_at) = app.startup.first_connected_at() else {
         let live = motion_allowed(app) && welcome_is_whole_transcript(app);
-        return live.then_some(app.spinner_frame / 3 % frames);
+        let step = if app.startup.banner_paused() { 0 } else { app.spinner_frame / 3 % frames };
+        return live.then_some(step);
     };
     if !banner_hold(app, width, now) {
         return None;
+    }
+    if app.startup.banner_paused() {
+        return Some(0);
     }
     let elapsed = now.saturating_duration_since(connected_at);
     let step = usize::try_from(elapsed.as_millis() / u128::from(banner.frame_ms().max(1))).ok()?;
@@ -192,6 +197,40 @@ pub(crate) fn hello_window(app: &App, width: u16, now: Instant) -> Option<Durati
 /// skipped if it comes after the window.
 fn hello_beat(app: &App, width: u16, now: Instant) -> Option<Duration> {
     hello_window(app, width, now).filter(|_| app.config.snapshot.is_some())
+}
+
+/// The width the interactive welcome (cards, pause control) is drawn at, when
+/// it is on screen: a chat surface shows the stacked welcome, it is the whole
+/// transcript, motion is allowed and it is not yet committed to scrollback.
+/// This is the exact complement of the commit decision, so a committed welcome
+/// never carries cards.
+pub(crate) fn interactive_welcome_width(app: &App, now: Instant) -> Option<u16> {
+    let chat_visible = matches!(
+        app.terminal_lifecycle,
+        TerminalLifecycleState::Running(SurfaceMode::Chat) | TerminalLifecycleState::Bootstrapping
+    );
+    let width = app.chat_render.terminal_size().width;
+    let block = app.transcript.messages.first().and_then(welcome_block)?;
+    (chat_visible
+        && machine_god_art::banner_for_width(width).is_some()
+        && motion_allowed(app)
+        && welcome_is_whole_transcript(app)
+        && !welcome_commit_ready(app, block, width, now))
+    .then_some(width)
+}
+
+/// Whether the interactive welcome is shown at `width` for rendering.
+pub(crate) fn welcome_interactive(
+    app: &App,
+    block: &WelcomeBlock,
+    width: u16,
+    now: Instant,
+) -> Option<bool> {
+    (machine_god_art::banner_for_width(width).is_some()
+        && motion_allowed(app)
+        && welcome_is_whole_transcript(app)
+        && !welcome_commit_ready(app, block, width, now))
+    .then(|| app.startup.banner_paused())
 }
 
 /// Whether the transcript holds nothing but the welcome.
@@ -247,12 +286,27 @@ const FERRIS_TEXT_GAP: usize = 2;
 const MIN_INLINE_FIELD_VALUE_WIDTH: usize = 8;
 const WELCOME_FIELD_LABELS: &[&str] = &["Version", "Subscription", "Cwd", "Session ID", "Tips"];
 
+#[cfg(test)]
 pub(crate) fn overview_lines(
     block: &WelcomeBlock,
     loading_status: Option<&str>,
     ferris: &FerrisFrame,
     banner_frame: usize,
     width: u16,
+) -> Vec<Line<'static>> {
+    overview_lines_interactive(block, loading_status, ferris, banner_frame, width, None)
+}
+
+/// Like [`overview_lines`]; `interactive` is `Some(paused)` while the welcome
+/// is live and adds the quick-action cards and the pause control (stacked
+/// layout only). A committed welcome passes `None`.
+pub(crate) fn overview_lines_interactive(
+    block: &WelcomeBlock,
+    loading_status: Option<&str>,
+    ferris: &FerrisFrame,
+    banner_frame: usize,
+    width: u16,
+    interactive: Option<bool>,
 ) -> Vec<Line<'static>> {
     let banner = machine_god_art::banner_for_width(width);
     let width = usize::from(width);
@@ -280,7 +334,7 @@ pub(crate) fn overview_lines(
             &session_value,
             width,
         );
-        return stacked_lines(banner, banner_frame, width, text_rows);
+        return stacked_lines(banner, banner_frame, width, text_rows, interactive);
     }
 
     let motif = motif_size_for(width);
@@ -318,7 +372,12 @@ fn stacked_lines(
     banner_frame: usize,
     width: usize,
     text_rows: Vec<Line<'static>>,
+    interactive: Option<bool>,
 ) -> Vec<Line<'static>> {
+    let geometry = interactive.map(|paused| {
+        let width_u16 = u16::try_from(width).unwrap_or(u16::MAX);
+        (welcome_cards::geometry(banner, width_u16, paused), paused)
+    });
     let pad = " ".repeat(width.saturating_sub(usize::from(banner.cols())) / 2);
     let mut lines: Vec<Line<'static>> = banner
         .lines(banner_frame, theme::colors_enabled())
@@ -330,7 +389,10 @@ fn stacked_lines(
             row
         })
         .collect();
-    lines.push(Line::default());
+    lines.push(match &geometry {
+        Some((geometry, paused)) => welcome_cards::control_line(geometry, *paused),
+        None => Line::default(),
+    });
     lines.push(Line::from(Span::styled(
         "What are we working on?",
         Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
@@ -340,6 +402,9 @@ fn stacked_lines(
         Style::default().fg(theme::DIM),
     )));
     lines.push(Line::default());
+    if let Some((geometry, _)) = &geometry {
+        lines.extend(welcome_cards::block_lines(geometry));
+    }
     lines.extend(text_rows);
     lines.push(Line::default());
     lines
