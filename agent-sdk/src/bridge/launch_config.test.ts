@@ -136,12 +136,13 @@ test("the system prompt keeps the runtime guard and the reply-language rule whic
   );
 });
 
-test("the preset is told it is Machine God, a custom system prompt keeps its own identity", () => {
+test("the preset is told it is FranKenstein, a custom system prompt keeps its own identity", () => {
   const preset = buildSystemPrompt({}, GUARD);
   assert.equal(preset.type, "preset");
-  assert.ok(preset.type === "preset" && preset.append.startsWith("You are Machine God, a model-agnostic AI agent harness."));
+  assert.ok(preset.type === "preset" && preset.append.startsWith("You are FranKenstein, a model-agnostic AI agent harness."));
   assert.match(IDENTITY_PROMPT, /do not introduce yourself as Claude Code/);
   assert.match(IDENTITY_PROMPT, /Global Workspace/);
+  assert.match(IDENTITY_PROMPT, /no language model of its own/);
   assert.match(IDENTITY_PROMPT, /no claim about consciousness or sentience/);
   const custom = buildSystemPrompt({ system_prompt: "You are a release bot." }, GUARD);
   assert.ok(custom.type === "custom" && !custom.prompt.join("\n").includes("Machine God"));

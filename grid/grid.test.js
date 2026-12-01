@@ -293,7 +293,7 @@ describe("GRID core: ask, memory, persona, labelling", () => {
     expect(r.ai).toBe("gemini");
     expect(r.answer).toBe("Paris is the capital.");
     expect(C.formatAsk(r)).toMatch(/^\[Machine God \| answered by: gemini \| memories used: 0\]\n\nParis is the capital\.$/);
-    expect(seen.gemini[0]).toContain("You are Machine God");
+    expect(seen.gemini[0]).toContain("You are FranKenstein");
     expect(seen.gemini[0]).toContain("MEMORY: <short fact>");
     expect(seen.gemini[0]).toContain("=== Request ===\nWhat is the capital of France?");
     const rows = g.db.query("SELECT role, content, json_extract(provenance,'$.asker') AS asker, json_extract(provenance,'$.ai') AS ai, resource_refs, causal_refs FROM turns ORDER BY ts, rowid").all();
@@ -330,7 +330,7 @@ describe("GRID core: ask, memory, persona, labelling", () => {
   test("the same persona goes to every AI; a custom persona replaces the default", async () => {
     const { env, seen } = mk({ grokOn: true });
     const g = C.openGrid({ env });
-    U.setPersonaOverride(g.db, "You are Machine God, and you answer in haiku.");
+    U.setPersonaOverride(g.db, "You are FranKenstein, and you answer in haiku.");
     await g.ask("hello", { ids: ["gemini"] });
     await g.ask("hello", { ids: ["grok"] });
     for (const s of [seen.gemini[0], seen.grok[0]]) {
@@ -412,7 +412,7 @@ describe("GRID core: ask, memory, persona, labelling", () => {
     const g = C.openGrid({ env, cli: async (cmd, args, o) => (calls.push(o.input), { code: 0, out: JSON.stringify({ result: "claude says hi" }), err: "" }) });
     const r = await g.ask("hello", {});
     expect(r.ai).toBe("claude");
-    expect(calls[0]).toContain("You are Machine God");
+    expect(calls[0]).toContain("You are FranKenstein");
     await expect(g.ask("hello", { exclude: ["claude"] })).rejects.toThrow(/no connected AI/);
     g.close();
   });
@@ -449,7 +449,7 @@ describe("fusion tools go through the GRID", () => {
     expect(r.isError).toBe(false);
     expect(r.text).toMatch(/^\[Machine God \| answered by: gemini/);
     expect(r.text).toContain("gemini answer");
-    expect(seen.gemini[0]).toContain("You are Machine God");
+    expect(seen.gemini[0]).toContain("You are FranKenstein");
     const db = new Database(path.join(d, "unified.db"), { readonly: true });
     expect(count(db, "SELECT COUNT(*) AS n FROM turns WHERE role='user' AND content='hi there' AND json_extract(provenance,'$.asker')='fusion'")).toBe(1);
     expect(count(db, "SELECT COUNT(*) AS n FROM turns WHERE role='assistant' AND json_extract(provenance,'$.ai')='gemini'")).toBe(1);
