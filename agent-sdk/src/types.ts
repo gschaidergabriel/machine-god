@@ -1340,7 +1340,8 @@ export type BridgeEvent =
   | {
       event: "context_usage";
       session_id: string;
-      percentage?: number;
+      /** Tokens currently in the session context. */
+      total_tokens?: number;
     }
   | {
       event: "usage_snapshot";
