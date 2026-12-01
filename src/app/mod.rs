@@ -596,10 +596,20 @@ fn schedule_animation_frame(app: &mut App, now: Instant) -> bool {
     if is_animating {
         advance_spinner_frame(app, now);
         app.request_active_surface_repaint();
-    } else if app.spinner_last_advance_at.take().is_some()
-        && crate::ui::welcome_is_whole_transcript(app)
-    {
-        app.request_active_surface_repaint();
+    } else if let Some(frame) = crate::ui::banner_live_frame_now(app, now) {
+        // The welcome banner loops at its own frame rate, not the 16 ms loop tick.
+        if app.startup.note_banner_frame(frame) {
+            app.request_active_surface_repaint();
+        }
+    } else {
+        // The banner loop ended on the clock alone: draw once more so the
+        // welcome commits.
+        let banner_ended = app.startup.end_banner_frames();
+        let spinner_ended = app.spinner_last_advance_at.take().is_some()
+            && crate::ui::welcome_is_whole_transcript(app);
+        if banner_ended || spinner_ended {
+            app.request_active_surface_repaint();
+        }
     }
     is_animating
 }

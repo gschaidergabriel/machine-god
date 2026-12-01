@@ -106,7 +106,67 @@ pub(crate) fn welcome_commit_ready(
     width: u16,
     now: Instant,
 ) -> bool {
-    welcome_values_ready(welcome) && hello_window(app, width, now).is_none()
+    welcome_values_ready(welcome)
+        && hello_window(app, width, now).is_none()
+        && !banner_hold(app, width, now)
+}
+
+/// Whether the banner welcome stays live (uncommitted) at `width`: the
+/// welcome is still the whole transcript, motion is allowed, and the motion
+/// preference is known (or the first-connect grace window has not closed, as
+/// the preference arrives after the first connect). The banner loops until the
+/// first real transcript content arrives; the commit then shows frame 0.
+pub(crate) fn banner_hold(app: &App, width: u16, now: Instant) -> bool {
+    machine_god_art::banner_for_width(width).is_some()
+        && motion_allowed(app)
+        && welcome_is_whole_transcript(app)
+        && (app.config.snapshot.is_some()
+            || app
+                .startup
+                .first_connected_at()
+                .is_some_and(|at| now.saturating_duration_since(at) < HELLO_WINDOW))
+}
+
+/// The loop step of the live banner while the welcome is held; `None` once it
+/// may commit. Before the first connect the Connecting spinner drives it
+/// (about 30 ms per spinner frame, so three per banner frame); after it the
+/// clock does (`elapsed / frame_ms`).
+fn banner_step(app: &App, width: u16, now: Instant) -> Option<usize> {
+    let banner = machine_god_art::banner_for_width(width)?;
+    let frames = banner.frame_count().max(1);
+    let Some(connected_at) = app.startup.first_connected_at() else {
+        let live = motion_allowed(app) && welcome_is_whole_transcript(app);
+        return live.then_some(app.spinner_frame / 3 % frames);
+    };
+    if !banner_hold(app, width, now) {
+        return None;
+    }
+    let elapsed = now.saturating_duration_since(connected_at);
+    let step = usize::try_from(elapsed.as_millis() / u128::from(banner.frame_ms().max(1))).ok()?;
+    Some(step % frames)
+}
+
+/// The banner frame to draw while the welcome is live and looping; `None`
+/// means the still frame 0 (committed, motion off, or preference unknown
+/// after the first connect).
+pub(crate) fn banner_live_frame(app: &App, width: u16, now: Instant) -> Option<usize> {
+    if app.config.snapshot.is_none() && app.startup.first_connected_at().is_some() {
+        return None;
+    }
+    banner_step(app, width, now)
+}
+
+/// Whether the frame loop should keep requesting banner frames: a chat surface
+/// shows the live, looping banner.
+pub(crate) fn banner_live_frame_now(app: &App, now: Instant) -> Option<usize> {
+    let chat_visible = matches!(
+        app.terminal_lifecycle,
+        TerminalLifecycleState::Running(SurfaceMode::Chat) | TerminalLifecycleState::Bootstrapping
+    );
+    if !chat_visible {
+        return None;
+    }
+    banner_step(app, app.chat_render.terminal_size().width, now)
 }
 
 /// The time into the first-connect hello while it holds the welcome back:
@@ -116,6 +176,7 @@ pub(crate) fn welcome_commit_ready(
 /// never reopen it.
 pub(crate) fn hello_window(app: &App, width: u16, now: Instant) -> Option<Duration> {
     if !motion_allowed(app)
+        || machine_god_art::banner_for_width(width).is_some()
         || !ferris_column_visible(usize::from(width))
         || !welcome_is_whole_transcript(app)
     {
@@ -190,8 +251,10 @@ pub(crate) fn overview_lines(
     block: &WelcomeBlock,
     loading_status: Option<&str>,
     ferris: &FerrisFrame,
+    banner_frame: usize,
     width: u16,
 ) -> Vec<Line<'static>> {
+    let banner = machine_god_art::banner_for_width(width);
     let width = usize::from(width);
     if width == 0 {
         return vec![Line::default()];
@@ -208,6 +271,17 @@ pub(crate) fn overview_lines(
     } else {
         Style::default().fg(theme::ACCENT).add_modifier(Modifier::BOLD)
     };
+
+    if let Some(banner) = banner {
+        let text_rows = overview_text_rows(
+            block,
+            &subscription_value,
+            subscription_style,
+            &session_value,
+            width,
+        );
+        return stacked_lines(banner, banner_frame, width, text_rows);
+    }
 
     let motif = motif_size_for(width);
     let motif_width = motif.map_or(0, motif_column_width);
@@ -234,6 +308,39 @@ pub(crate) fn overview_lines(
         ),
         None => text_rows,
     });
+    lines.push(Line::default());
+    lines
+}
+
+/// Banner on top (centred), headline, then the metadata rows at full width.
+fn stacked_lines(
+    banner: &machine_god_art::Banner,
+    banner_frame: usize,
+    width: usize,
+    text_rows: Vec<Line<'static>>,
+) -> Vec<Line<'static>> {
+    let pad = " ".repeat(width.saturating_sub(usize::from(banner.cols())) / 2);
+    let mut lines: Vec<Line<'static>> = banner
+        .lines(banner_frame, theme::colors_enabled())
+        .into_iter()
+        .map(|mut row| {
+            if !pad.is_empty() {
+                row.spans.insert(0, Span::raw(pad.clone()));
+            }
+            row
+        })
+        .collect();
+    lines.push(Line::default());
+    lines.push(Line::from(Span::styled(
+        "What are we working on?",
+        Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+    )));
+    lines.push(Line::from(Span::styled(
+        "Understand code. Find bugs. Rethink systems.",
+        Style::default().fg(theme::DIM),
+    )));
+    lines.push(Line::default());
+    lines.extend(text_rows);
     lines.push(Line::default());
     lines
 }
@@ -462,7 +569,7 @@ mod tests {
         ] {
             let message = ChatMessage::welcome("8.7.6", subscription, "/workspace/cedar", session);
             let MessageBlock::Welcome(block) = &message.blocks[0] else { panic!("welcome block") };
-            let rows = overview_lines(block, cause, &FERRIS_REST, 120)
+            let rows = overview_lines(block, cause, &FERRIS_REST, 0, 120)
                 .iter()
                 .map(line_text)
                 .collect::<Vec<_>>();
@@ -492,7 +599,7 @@ mod tests {
         let (index, tip) = HOST_TIPS.iter().enumerate().max_by_key(|(_, tip)| tip.len()).unwrap();
         block.tip_seed = u64::try_from(index).unwrap();
         for width in [100, 46, 24, 14] {
-            let lines = overview_lines(block, None, &FERRIS_REST, width);
+            let lines = overview_lines(block, None, &FERRIS_REST, 0, width);
             assert!(lines.iter().all(|line| line_display_width(line) <= usize::from(width)));
             let rows = lines.iter().map(line_text).collect::<Vec<_>>();
             for (label, expected) in [("Cwd:", cwd), ("Session ID:", session), ("Tips:", *tip)] {

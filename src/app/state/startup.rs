@@ -24,6 +24,8 @@ pub struct StartupState {
     /// When the first session of the process connected. Later sessions
     /// (`/new`, resume) never move it.
     first_connected_at: Option<Instant>,
+    /// Banner frame last requested for drawing, so the loop repaints once per frame.
+    banner_frame_drawn: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -63,6 +65,16 @@ impl StartupState {
     /// Records a connection; only the first one of the process is kept.
     pub fn mark_connected(&mut self, now: Instant) {
         self.first_connected_at.get_or_insert(now);
+    }
+
+    /// Records the banner frame about to be drawn; true when it changed.
+    pub fn note_banner_frame(&mut self, frame: usize) -> bool {
+        self.banner_frame_drawn.replace(frame) != Some(frame)
+    }
+
+    /// Forgets the drawn banner frame; true when a banner loop was running.
+    pub fn end_banner_frames(&mut self) -> bool {
+        self.banner_frame_drawn.take().is_some()
     }
 
     #[must_use]

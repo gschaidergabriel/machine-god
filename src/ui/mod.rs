@@ -37,7 +37,7 @@ mod welcome;
 mod wrap;
 
 pub use message::SpinnerState;
-pub(crate) use welcome::{ferris_hello_live, welcome_is_whole_transcript};
+pub(crate) use welcome::{banner_live_frame_now, ferris_hello_live, welcome_is_whole_transcript};
 
 use crate::app::App;
 use crate::app::{FullscreenView, SurfaceMode};

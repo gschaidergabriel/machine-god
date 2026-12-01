@@ -321,9 +321,21 @@ fn lifecycle_scheduled_welcome_releases_final_rows_and_then_quiesces() {
             }
             view::set_chat_surface(&mut app);
         }
-        let final_frame = scheduled_welcome_rows(&mut app, base + Duration::from_secs(2));
+        let mut final_frame = scheduled_welcome_rows(&mut app, base + Duration::from_secs(2));
         if narrow {
             assert!(final_frame.is_none());
+        }
+        if motion == Some(false) && !narrow {
+            // Known motion keeps the banner live until the first transcript content.
+            let live = final_frame.as_ref().expect("live banner redraws");
+            assert!(!test_support::output_region(live, &id).0.commit_ready);
+            app.push_message_tracked(ChatMessage::new(
+                MessageRole::User,
+                vec![MessageBlock::Text(TextBlock::from_complete("PROMPT"))],
+                None,
+            ));
+            final_frame = scheduled_welcome_rows(&mut app, base + Duration::from_secs(2));
+            app.surface_dirty.chat.repaint = false;
         }
         let final_frame = final_frame.as_ref().unwrap_or(&initial);
         let (segment, text) = test_support::output_region(final_frame, &id);
