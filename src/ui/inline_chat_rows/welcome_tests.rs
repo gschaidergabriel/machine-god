@@ -151,7 +151,19 @@ fn lifecycle_welcome_motion_settles_without_shifting_metadata() {
     assert!(segment.commit_ready);
     assert!(rows.stable_row_count() >= segment.end_row);
     assert_metadata(&text);
-    assert_eq!(Some(metadata_positions(&text)), positions);
+    // The committed welcome drops the cards block (cards, hint, blank row):
+    // columns and order are unchanged, rows sit that much higher.
+    let dropped = usize::from(
+        crate::ui::machine_god_banner(120)
+            .map_or(0, |banner| crate::ui::welcome_cards::geometry(banner, 120, false).block_rows),
+    );
+    let expected: Vec<_> = positions
+        .as_ref()
+        .expect("positions")
+        .iter()
+        .map(|(row, column)| (row - dropped, *column))
+        .collect();
+    assert_eq!(metadata_positions(&text), expected);
     assert_eq!(welcome_art(&text), still);
 }
 

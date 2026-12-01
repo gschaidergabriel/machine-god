@@ -351,3 +351,27 @@ fn lifecycle_scheduled_welcome_releases_final_rows_and_then_quiesces() {
         }
     }
 }
+
+#[test]
+fn paused_banner_schedules_no_frames_and_play_resumes_them() {
+    let base = Instant::now();
+    let (mut app, _) = test_support::welcome_lifecycle_app(base, true, Some(false));
+    app.startup.toggle_banner_paused();
+    // First pass draws the still frame once; after that nothing is re-armed.
+    schedule_animation_frame(&mut app, base);
+    for millis in (100..=5_000).step_by(100) {
+        app.surface_dirty.chat.repaint = false;
+        assert!(!schedule_animation_frame(&mut app, base + Duration::from_millis(millis)));
+        assert!(!app.surface_dirty.chat.repaint, "paused banner repainted at {millis} ms");
+    }
+    // The welcome stays live (uncommitted) while paused.
+    assert!(crate::ui::banner_live_frame_now(&app, base + Duration::from_secs(9)).is_some());
+    app.startup.toggle_banner_paused();
+    let mut repaints = 0;
+    for millis in (5_000..=6_000).step_by(100) {
+        app.surface_dirty.chat.repaint = false;
+        schedule_animation_frame(&mut app, base + Duration::from_millis(millis));
+        repaints += usize::from(app.surface_dirty.chat.repaint);
+    }
+    assert!(repaints >= 5, "play resumes frame requests, got {repaints}");
+}

@@ -56,6 +56,7 @@ mod update_prompt;
 pub(crate) mod usage;
 mod user_dialog;
 mod view;
+pub(crate) mod welcome_cards;
 
 pub(crate) const AUTOCOMPLETE_VISIBLE_ROWS: usize = 5;
 

@@ -26,6 +26,8 @@ pub struct StartupState {
     first_connected_at: Option<Instant>,
     /// Banner frame last requested for drawing, so the loop repaints once per frame.
     banner_frame_drawn: Option<usize>,
+    /// The welcome banner is stopped on frame 0 (session only, not persisted).
+    banner_paused: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -70,6 +72,17 @@ impl StartupState {
     /// Records the banner frame about to be drawn; true when it changed.
     pub fn note_banner_frame(&mut self, frame: usize) -> bool {
         self.banner_frame_drawn.replace(frame) != Some(frame)
+    }
+
+    #[must_use]
+    pub fn banner_paused(&self) -> bool {
+        self.banner_paused
+    }
+
+    /// Flips the pause of the welcome banner loop and returns the new state.
+    pub fn toggle_banner_paused(&mut self) -> bool {
+        self.banner_paused = !self.banner_paused;
+        self.banner_paused
     }
 
     /// Forgets the drawn banner frame; true when a banner loop was running.
