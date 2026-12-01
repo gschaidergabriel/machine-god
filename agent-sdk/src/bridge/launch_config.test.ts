@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseCommandEnvelope } from "./commands.js";
 import {
+  IDENTITY_PROMPT,
   REPLY_LANGUAGE_PROMPT,
   buildFlagSettings,
   buildSystemPrompt,
@@ -115,13 +116,13 @@ test("the system prompt keeps the runtime guard and the reply-language rule whic
   assert.deepEqual(buildSystemPrompt({}, GUARD), {
     type: "preset",
     preset: "claude_code",
-    append: invariants,
+    append: `${IDENTITY_PROMPT}\n\n${invariants}`,
     snapshot: true,
   });
   assert.deepEqual(buildSystemPrompt({ append_system_prompt: "Answer in German." }, GUARD), {
     type: "preset",
     preset: "claude_code",
-    append: `${invariants}\n\nAnswer in German.`,
+    append: `${IDENTITY_PROMPT}\n\n${invariants}\n\nAnswer in German.`,
     snapshot: true,
   });
   assert.deepEqual(buildSystemPrompt({ system_prompt: "You are a release bot." }, GUARD), {
@@ -133,6 +134,17 @@ test("the system prompt keeps the runtime guard and the reply-language rule whic
     buildSystemPrompt({ system_prompt: "You are a release bot.", append_system_prompt: "End with DONE." }, GUARD),
     { type: "custom", prompt: ["You are a release bot.", `${invariants}\n\nEnd with DONE.`], snapshot: true },
   );
+});
+
+test("the preset is told it is Machine God, a custom system prompt keeps its own identity", () => {
+  const preset = buildSystemPrompt({}, GUARD);
+  assert.equal(preset.type, "preset");
+  assert.ok(preset.type === "preset" && preset.append.startsWith("You are Machine God, a model-agnostic AI agent harness."));
+  assert.match(IDENTITY_PROMPT, /do not introduce yourself as Claude Code/);
+  assert.match(IDENTITY_PROMPT, /Global Workspace/);
+  assert.match(IDENTITY_PROMPT, /no claim about consciousness or sentience/);
+  const custom = buildSystemPrompt({ system_prompt: "You are a release bot." }, GUARD);
+  assert.ok(custom.type === "custom" && !custom.prompt.join("\n").includes("Machine God"));
 });
 
 // sdk.d.ts documents `title` for a new session; a real `--continue --fork-session -n` run
