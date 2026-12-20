@@ -106,6 +106,21 @@ Machine God looks for an existing Omnipool installation when the SDK bridge star
 | Review a remote request before allowing local actions | [Private repository and foreground mailbox](docs/connected-systems.md#connect-your-ais-and-github-optional) |
 | Audit the FranKenstein / Agent Zero research | [Original research papers](docs/research-archive.md), [capability status](docs/zero/status.md), [evidence ledger](docs/zero/evidence_ledger.md) and [plugin source](plugins/frankenstein3) |
 
+## The Clay graph (illustrative, not built yet)
+
+![Illustrative sketch generated with ChatGPT: the unified.db tables effects, turns and workspace_episodes feed a causal graph of nodes A to I; FAS Claycode 3 is attached in shadow mode only; a warning badge reads credit = 0.0 in all rows. The letter nodes are placeholders, not real data.](assets/clay-graph.webp)
+
+The picture shows the intended data flow for a causal "Clay graph" built from `unified.db` action and outcome records, with [FAS Claycode 3](https://github.com/gschaidergabriel/FAS-Claycode-3) attached in shadow mode. **The graph itself does not exist yet**; nodes A to I and all edges are placeholders, and the image was generated with ChatGPT.
+
+Measured on the maintainer's `unified.db` on 2026-12-21 (read-only, no rebuild run):
+
+- `causal_episodes` has 153,441 rows, but `credit` is `0.0` in every one of them.
+- `mem_edge` has 171,431 rows of a single type (`same_session`), with no learned weights.
+- `effects` has 160,098 rows, but `exit_code` is null in all but a handful of `VERIFIED` rows. The status records that a result was captured, not that the command succeeded, so it cannot serve as a success label as it stands.
+- FAS has 27 concepts and a fixed state schema, so it cannot store the database. In the recorded replay it did not beat chance on its own (permutation p = 0.80, against 0.005 for GRID alone), and the verdict stayed `KEEP_OLD_GWT_FAS_STAYS_SHADOW`.
+
+A graph built today would show co-occurrence, not causation. The next step is a real success signal, for example from `aktion_log.ok`, and a held-out comparison before FAS is allowed to influence anything.
+
 ## Evidence and limits
 
 The terminal animation is a scripted vignette. The separate [terminal recording](assets/demo.gif) has a [reproducible recording setup](recordings/README.md). For implementation evidence, the [GRID tests](grid/grid.test.js) exercise routing and storage, and the [reflection tests](reflect/reflect.test.ts) cover lessons and proposals. The project documents Linux fixture coverage and outstanding verification with live accounts and other operating systems in [Connected systems](docs/connected-systems.md).
